@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Boter Kaas en Eieren</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      background: #1a1a2e;
+      color: #eee;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      gap: 0;
+    }
+
+    h1 {
+      font-size: 2rem;
+      margin-bottom: 1rem;
+      color: #e94560;
+      letter-spacing: 2px;
+    }
+
+    #status {
+      font-size: 1.2rem;
+      margin-bottom: 1.5rem;
+      min-height: 1.5rem;
+      color: #a8dadc;
+    }
+
+    #board {
+      display: grid;
+      grid-template-columns: repeat(3, 110px);
+      grid-template-rows: repeat(3, 110px);
+      gap: 8px;
+    }
+
+    .cell {
+      background: #16213e;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 3rem;
+      cursor: pointer;
+      transition: background 0.15s, transform 0.1s;
+      user-select: none;
+    }
+
+    .cell:hover:not(.taken) {
+      background: #0f3460;
+      transform: scale(1.05);
+    }
+
+    .cell.taken { cursor: default; }
+    .cell.x { color: #e94560; }
+    .cell.o { color: #a8dadc; }
+
+    .cell.win {
+      background: #0f3460;
+      animation: pulse 0.5s ease-in-out;
+    }
+
+    @keyframes pulse {
+      0%   { transform: scale(1); }
+      50%  { transform: scale(1.12); }
+      100% { transform: scale(1); }
+    }
+
+    #scoreboard {
+      display: flex;
+      gap: 2rem;
+      margin: 1.5rem 0;
+      font-size: 1rem;
+    }
+
+    .score-box {
+      text-align: center;
+      background: #16213e;
+      padding: 0.6rem 1.2rem;
+      border-radius: 10px;
+    }
+
+    .score-box span {
+      display: block;
+      font-size: 1.8rem;
+      font-weight: bold;
+    }
+
+    .score-box.x-score span  { color: #e94560; }
+    .score-box.o-score span  { color: #a8dadc; }
+    .score-box.draw-score span { color: #aaa; }
+
+    #controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.7rem;
+      margin-top: 1rem;
+      justify-content: center;
+    }
+
+    button {
+      padding: 0.6rem 1.4rem;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 1rem;
+      transition: opacity 0.2s, transform 0.1s;
+    }
+
+    button:hover { opacity: 0.85; }
+
+    #btn-restart    { background: #e94560; color: #fff; }
+    #btn-reset-score { background: #444; color: #eee; }
+    #mode-toggle    { background: #0f3460; color: #a8dadc; }
+
+    /* Difficulty selector — hidden when vsAI is off */
+    #difficulty-wrap {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-top: 0.8rem;
+      transition: opacity 0.3s;
+    }
+
+    #difficulty-wrap.hidden { opacity: 0; pointer-events: none; }
+
+    #difficulty-wrap label { font-size: 0.95rem; color: #aaa; }
+
+    .diff-btn {
+      padding: 0.4rem 1rem;
+      border-radius: 20px;
+      font-size: 0.9rem;
+      border: 2px solid transparent;
+      background: #16213e;
+      color: #aaa;
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s, border-color 0.15s;
+    }
+
+    .diff-btn:hover { background: #0f3460; color: #eee; }
+
+    .diff-btn.active[data-level="beginner"] {
+      background: #2e7d32; color: #fff; border-color: #66bb6a;
+    }
+    .diff-btn.active[data-level="medium"] {
+      background: #e65100; color: #fff; border-color: #ffa726;
+    }
+    .diff-btn.active[data-level="hard"] {
+      background: #b71c1c; color: #fff; border-color: #ef5350;
+    }
+
+    /* ── Popup overlay ── */
+    #overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.65);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s;
+      z-index: 100;
+    }
+
+    #overlay.show {
+      opacity: 1;
+      pointer-events: all;
+    }
+
+    #popup {
+      background: #16213e;
+      border-radius: 18px;
+      padding: 2.5rem 3rem;
+      text-align: center;
+      box-shadow: 0 8px 40px rgba(0,0,0,0.6);
+      transform: scale(0.8);
+      transition: transform 0.25s;
+    }
+
+    #overlay.show #popup { transform: scale(1); }
+
+    #popup-icon { font-size: 4rem; margin-bottom: 0.5rem; }
+
+    #popup-title {
+      font-size: 2rem;
+      font-weight: bold;
+      margin-bottom: 0.3rem;
+    }
+
+    #popup-title.win   { color: #66bb6a; }
+    #popup-title.loss  { color: #e94560; }
+    #popup-title.draw  { color: #aaa; }
+
+    #popup-sub {
+      font-size: 1rem;
+      color: #aaa;
+      margin-bottom: 1.8rem;
+    }
+
+    #btn-play-again {
+      background: #e94560;
+      color: #fff;
+      font-size: 1.1rem;
+      padding: 0.7rem 2rem;
+      border-radius: 10px;
+      border: none;
+      cursor: pointer;
+      transition: opacity 0.2s, transform 0.1s;
+    }
+
+    #btn-play-again:hover { opacity: 0.85; transform: scale(1.04); }
+  </style>
+</head>
+<body>
+  <h1>Boter Kaas en Eieren</h1>
+  <div id="status">Speler X is aan de beurt</div>
+
+  <div id="board">
+    <div class="cell" data-i="0"></div>
+    <div class="cell" data-i="1"></div>
+    <div class="cell" data-i="2"></div>
+    <div class="cell" data-i="3"></div>
+    <div class="cell" data-i="4"></div>
+    <div class="cell" data-i="5"></div>
+    <div class="cell" data-i="6"></div>
+    <div class="cell" data-i="7"></div>
+    <div class="cell" data-i="8"></div>
+  </div>
+
+  <div id="scoreboard">
+    <div class="score-box x-score">Jij <span id="score-x">0</span></div>
+    <div class="score-box draw-score">Gelijk <span id="score-draw">0</span></div>
+    <div class="score-box o-score">Computer <span id="score-o">0</span></div>
+  </div>
+
+  <div id="controls">
+    <button id="btn-restart">Nieuw spel</button>
+    <button id="mode-toggle">Modus: Twee spelers</button>
+    <button id="btn-reset-score">Score wissen</button>
+  </div>
+
+  <!-- Popup -->
+  <div id="overlay">
+    <div id="popup">
+      <div id="popup-icon"></div>
+      <div id="popup-title"></div>
+      <div id="popup-sub"></div>
+      <button id="btn-play-again">Nog een keer!</button>
+    </div>
+  </div>
+
+  <div id="difficulty-wrap" class="hidden">
+    <label>Niveau:</label>
+    <button class="diff-btn active" data-level="beginner">Beginner</button>
+    <button class="diff-btn" data-level="medium">Medium</button>
+    <button class="diff-btn" data-level="hard">Moeilijk</button>
+  </div>
+
+  <script>
+    const cells      = document.querySelectorAll('.cell');
+    const statusEl   = document.getElementById('status');
+    const scoreX     = document.getElementById('score-x');
+    const scoreO     = document.getElementById('score-o');
+    const scoreDraw  = document.getElementById('score-draw');
+    const modeBtn    = document.getElementById('mode-toggle');
+    const diffWrap   = document.getElementById('difficulty-wrap');
+    const diffBtns   = document.querySelectorAll('.diff-btn');
+    const overlay    = document.getElementById('overlay');
+    const popupIcon  = document.getElementById('popup-icon');
+    const popupTitle = document.getElementById('popup-title');
+    const popupSub   = document.getElementById('popup-sub');
+
+    // X-label says "Jij" only in AI mode; keep both score boxes sensible
+    const xLabel = document.querySelector('.score-box.x-score');
+    const oLabel = document.querySelector('.score-box.o-score');
+
+    const WINS = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+
+    let board, current, gameOver;
+    let vsAI      = false;
+    let difficulty = 'beginner';   // 'beginner' | 'medium' | 'hard'
+    let scores    = { X: 0, O: 0, draw: 0 };
+
+    // ── Difficulty selector ──────────────────────────────────────────────
+    diffBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        difficulty = btn.dataset.level;
+        diffBtns.forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        init();
+      });
+    });
+
+    // ── Mode toggle ──────────────────────────────────────────────────────
+    modeBtn.addEventListener('click', () => {
+      vsAI = !vsAI;
+      modeBtn.textContent = vsAI ? 'Modus: Tegen computer' : 'Modus: Twee spelers';
+      diffWrap.classList.toggle('hidden', !vsAI);
+      xLabel.childNodes[0].textContent = vsAI ? 'Jij ' : 'X ';
+      oLabel.childNodes[0].textContent = vsAI ? 'Computer ' : 'O ';
+      init();
+    });
+
+    // ── Game init ────────────────────────────────────────────────────────
+    function init() {
+      board    = Array(9).fill(null);
+      current  = 'X';
+      gameOver = false;
+      cells.forEach(c => { c.textContent = ''; c.className = 'cell'; });
+      statusEl.textContent = vsAI ? 'Jouw beurt (X)' : 'Speler X is aan de beurt';
+    }
+
+    // ── Win check ────────────────────────────────────────────────────────
+    function checkWinner() {
+      for (const [a, b, c] of WINS) {
+        if (board[a] && board[a] === board[b] && board[a] === board[c])
+          return { winner: board[a], line: [a, b, c] };
+      }
+      return board.every(Boolean) ? { winner: null, line: [] } : null;
+    }
+
+    function applyMove(i, player) {
+      board[i] = player;
+      cells[i].textContent = player === 'X' ? '✕' : '◯';
+      cells[i].classList.add('taken', player.toLowerCase());
+    }
+
+    function showPopup(type, title, sub) {
+      popupTitle.textContent = title;
+      popupTitle.className   = type;   // 'win' | 'loss' | 'draw'
+      popupSub.textContent   = sub;
+      popupIcon.textContent  = type === 'win' ? '🏆' : type === 'loss' ? '😞' : '🤝';
+      overlay.classList.add('show');
+    }
+
+    function endGame(result) {
+      gameOver = true;
+      if (result.winner) {
+        result.line.forEach(i => cells[i].classList.add('win'));
+        scores[result.winner]++;
+        updateScore();
+        if (vsAI) {
+          if (result.winner === 'X') {
+            statusEl.textContent = 'Jij wint!';
+            setTimeout(() => showPopup('win', 'Gewonnen!', 'Goed gespeeld!'), 400);
+          } else {
+            statusEl.textContent = 'Computer wint!';
+            setTimeout(() => showPopup('loss', 'Verloren!', 'De computer was te slim...'), 400);
+          }
+        } else {
+          statusEl.textContent = `Speler ${result.winner} wint!`;
+          setTimeout(() => showPopup('win', `Speler ${result.winner} wint!`, 'Goed gespeeld!'), 400);
+        }
+      } else {
+        scores.draw++;
+        updateScore();
+        statusEl.textContent = 'Gelijkspel!';
+        setTimeout(() => showPopup('draw', 'Gelijkspel!', 'Niemand wint deze keer.'), 400);
+      }
+    }
+
+    function updateScore() {
+      scoreX.textContent    = scores.X;
+      scoreO.textContent    = scores.O;
+      scoreDraw.textContent = scores.draw;
+    }
+
+    // ── Minimax ──────────────────────────────────────────────────────────
+    function minimax(b, isMax) {
+      for (const [a, bx, c] of WINS) {
+        if (b[a] && b[a] === b[bx] && b[a] === b[c])
+          return b[a] === 'O' ? 10 : -10;
+      }
+      if (b.every(Boolean)) return 0;
+
+      if (isMax) {
+        let best = -Infinity;
+        for (let i = 0; i < 9; i++) {
+          if (!b[i]) { b[i] = 'O'; best = Math.max(best, minimax(b, false)); b[i] = null; }
+        }
+        return best;
+      } else {
+        let best = Infinity;
+        for (let i = 0; i < 9; i++) {
+          if (!b[i]) { b[i] = 'X'; best = Math.min(best, minimax(b, true)); b[i] = null; }
+        }
+        return best;
+      }
+    }
+
+    function randomEmpty() {
+      const empty = board.map((v, i) => v ? null : i).filter(v => v !== null);
+      return empty[Math.floor(Math.random() * empty.length)];
+    }
+
+    function bestMove() {
+      let best = -Infinity, move = -1;
+      for (let i = 0; i < 9; i++) {
+        if (!board[i]) {
+          board[i] = 'O';
+          const s = minimax(board, false);
+          board[i] = null;
+          if (s > best) { best = s; move = i; }
+        }
+      }
+      return move;
+    }
+
+    // Difficulty logic:
+    // Beginner  — 80 % random,  20 % smart
+    // Medium    — 40 % random,  60 % smart
+    // Hard      — 0 % random,  100 % smart (unbeatable)
+    function aiMove() {
+      const rand = { beginner: 0.80, medium: 0.40, hard: 0 }[difficulty];
+      return Math.random() < rand ? randomEmpty() : bestMove();
+    }
+
+    // ── Click handler ────────────────────────────────────────────────────
+    function handleClick(i) {
+      if (gameOver || board[i]) return;
+      applyMove(i, current);
+      const result = checkWinner();
+      if (result !== null) { endGame(result); return; }
+
+      current = current === 'X' ? 'O' : 'X';
+
+      if (vsAI && current === 'O') {
+        statusEl.textContent = 'Computer denkt na...';
+        setTimeout(() => {
+          const move = aiMove();
+          applyMove(move, 'O');
+          const r2 = checkWinner();
+          if (r2 !== null) { endGame(r2); return; }
+          current = 'X';
+          statusEl.textContent = 'Jouw beurt (X)';
+        }, 350);
+      } else {
+        statusEl.textContent = vsAI ? 'Jouw beurt (X)' : `Speler ${current} is aan de beurt`;
+      }
+    }
+
+    cells.forEach(cell => cell.addEventListener('click', () => handleClick(+cell.dataset.i)));
+
+    document.getElementById('btn-play-again').addEventListener('click', () => {
+      overlay.classList.remove('show');
+      init();
+    });
+
+    document.getElementById('btn-restart').addEventListener('click', () => {
+      overlay.classList.remove('show');
+      init();
+    });
+
+    document.getElementById('btn-reset-score').addEventListener('click', () => {
+      scores = { X: 0, O: 0, draw: 0 };
+      updateScore();
+      init();
+    });
+
+    init();
+  </script>
+</body>
+</html>
